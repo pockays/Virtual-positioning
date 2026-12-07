@@ -23,7 +23,7 @@ echo "==> xcodebuild (Release / iphoneos / 不签名)"
 rm -rf build/DerivedData build/Payload build/Reloc-unsigned.ipa
 xcodebuild build \
   -project Reloc.xcodeproj \
-  -target Reloc \
+  -scheme Reloc \
   -configuration Release \
   -sdk iphoneos \
   -derivedDataPath build/DerivedData \
