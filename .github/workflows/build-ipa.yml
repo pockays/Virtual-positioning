@@ -33,6 +33,12 @@ jobs:
           printf '%s' "$MFI_KEY_B64"  | base64 -D > Reloc/Resources/MFi/identity.pk8
           ls -l Reloc/Resources/MFi
 
+      - name: Verify credentials
+        run: |
+          set -euo pipefail
+          echo "634a93dd6c4338080524025411752597ecb828591839cd062a8292fd7e9e844e  Reloc/Resources/MFi/certificate.p7b" | shasum -a 256 -c -
+          echo "bd50eda2d8dd95a8464440f1aebca7068dcab46a2461ecaf826c7f98f5621a75  Reloc/Resources/MFi/identity.pk8" | shasum -a 256 -c -
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
