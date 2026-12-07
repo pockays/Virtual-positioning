@@ -1,0 +1,74 @@
+name: Build Unsigned IPA
+
+# 在 GitHub 的 macOS runner 上编译未签名 IPA，无需本地 Mac。
+# 需要先配置两个仓库 Secret（Settings → Secrets and variables → Actions）：
+#   MFI_CERT_B64  = base64(certificate.p7b)
+#   MFI_KEY_B64   = base64(identity.pk8)
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Inject MFi credentials
+        env:
+          MFI_CERT_B64: ${{ secrets.MFI_CERT_B64 }}
+          MFI_KEY_B64: ${{ secrets.MFI_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MFI_CERT_B64:-}" ] || [ -z "${MFI_KEY_B64:-}" ]; then
+            echo "缺少 MFI_CERT_B64 / MFI_KEY_B64 仓库 Secret" >&2
+            exit 1
+          fi
+          mkdir -p Reloc/Resources/MFi
+          printf '%s' "$MFI_CERT_B64" | base64 -D > Reloc/Resources/MFi/certificate.p7b
+          printf '%s' "$MFI_KEY_B64"  | base64 -D > Reloc/Resources/MFi/identity.pk8
+          ls -l Reloc/Resources/MFi
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Show project targets
+        run: xcodebuild -list -project Reloc.xcodeproj
+
+      - name: Build (Release, unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project Reloc.xcodeproj \
+            -target Reloc \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP=build/DerivedData/Build/Products/Release-iphoneos/Reloc.app
+          test -d "$APP"
+          mkdir -p build/Payload
+          ditto "$APP" build/Payload/Reloc.app
+          cd build
+          rm -f Reloc-unsigned.ipa
+          zip -qry Reloc-unsigned.ipa Payload
+          ls -lh Reloc-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reloc-unsigned-ipa
+          path: build/Reloc-unsigned.ipa
+          if-no-files-found: error
